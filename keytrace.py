@@ -202,6 +202,29 @@ class KeyTrace:
             writer.writerows(self.events)
         messagebox.showinfo("KeyTrace", f"Log saved to:\n{path}")
 
+    def deep_scan(self):
+        self.status.config(text="Collecting diagnostics...", foreground="blue")
+        recent = list(self.events[-200:])
+        def worker():
+            report = collect_diagnostics(recent)
+            self.root.after(0, lambda: self._save_diagnostic_report(report))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _save_diagnostic_report(self, report):
+        path = filedialog.asksaveasfilename(
+            parent=self.root, defaultextension=".json",
+            filetypes=[("JSON report", "*.json"), ("Text report", "*.txt")],
+            initialfile="keytrace-deep-scan.json")
+        if path:
+            try:
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(report, f, ensure_ascii=False, indent=2, default=str)
+                messagebox.showinfo("KeyTrace", f"Diagnostic report saved to:\\n{path}")
+            except Exception as exc:
+                messagebox.showerror("KeyTrace", str(exc))
+        self.status.config(text="Scanning" if self.running else "Stopped",
+                           foreground="green" if self.running else "gray")
+
     def clear(self):
         self.events.clear()
         self.log.delete("1.0", "end")
