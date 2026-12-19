@@ -43,8 +43,16 @@ EXCLUDED = {0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x0A,0x0B,0x0E,0x0F,
             0x16,0x18,0x1A,0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x5E,
             0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,0x97,0x98,0x99,
             0x9A,0x9B,0x9C,0x9D,0x9E,0x9F,0xB8,0xB9}
-KEYS = {vk: SPECIAL.get(vk, f"VK 0x{vk:02X}") for vk in range(0x08, 0xFF)
-        if vk not in EXCLUDED}
+# Only modifier keys are monitored for stuck-key alerts.
+# Left and right variants are tracked separately for accurate diagnosis.
+KEYS = {
+    0xA0: "Left Shift",
+    0xA1: "Right Shift",
+    0xA2: "Left Ctrl",
+    0xA3: "Right Ctrl",
+    0xA4: "Left Alt",
+    0xA5: "Right Alt",
+}
 
 class KeyTrace:
     def __init__(self, root):
@@ -90,13 +98,13 @@ class KeyTrace:
         info.pack(fill="x", padx=12, pady=4)
         self.down_label = ttk.Label(info, text="Keys currently down: none", wraplength=880)
         self.down_label.pack(anchor="w")
-        self.stats = ttk.Label(info, text=f"Scanned virtual keys: {len(KEYS)} | Poll interval: {POLL_MS} ms")
+        self.stats = ttk.Label(info, text=f"Monitored modifier keys: {len(KEYS)} | Poll interval: {POLL_MS} ms")
         self.stats.pack(anchor="w", pady=(4,0))
         self.alert = ttk.Label(self.root, text="No suspected stuck keys.", foreground="green",
                                font=("Segoe UI", 11, "bold"))
         self.alert.pack(anchor="w", padx=14, pady=(9, 3))
         ttk.Label(self.root, text=(
-            "Logs key DOWN/UP transitions and long holds, never the text typed. "
+            "Monitors only left/right Shift, Ctrl and Alt. Logs their DOWN/UP transitions and long holds, never the text typed. "
             "A warning means Windows still reports a key held after 1.5 seconds; this can be intentional. "
             "Tap a key once and release it during the test."
         ), wraplength=900).pack(anchor="w", padx=14, pady=(0, 8))
