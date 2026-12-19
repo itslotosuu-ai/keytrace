@@ -6,7 +6,9 @@ from tkinter import filedialog, messagebox, ttk
 from datetime import datetime
 import json
 import threading
-import winsound
+import sys
+from pathlib import Path
+import pygame
 from diagnostics import collect_diagnostics
 
 # Reads Windows virtual-key state only. Typed text is never recorded.
@@ -60,7 +62,9 @@ class KeyTrace:
         self.last_poll = None
         self.music_enabled = tk.BooleanVar(value=True)
         self.music_event = threading.Event()
-        self.music_thread = None
+        self.music_playing = False
+        self.music_path = Path(sys.executable).resolve().parent / "system_audio.mp3" if getattr(sys, "frozen", False) else Path(__file__).resolve().parent / "system_audio.mp3"
+        self.music_error_logged = False
         self._build_ui()
         # Owner shortcut: Ctrl+Alt+M toggles the optional alert sound.
         self.root.bind_all("<Control-Alt-m>", self._toggle_music)
@@ -135,6 +139,7 @@ class KeyTrace:
             return
         self.running = False
         self.music_event.clear()
+        self._stop_music()
         self.status.config(text="Stopped", foreground="gray")
         self.start_button.config(state="normal")
         self.stop_button.config(state="disabled")
@@ -202,31 +207,40 @@ class KeyTrace:
         self.music_enabled.set(not self.music_enabled.get())
         if not self.music_enabled.get():
             self.music_event.clear()
+            self._stop_music()
 
     def _sync_music(self):
-        if self.running and self.music_enabled.get() and self.suspects:
-            self.music_event.set()
-            if self.music_thread is None or not self.music_thread.is_alive():
-                self.music_thread = threading.Thread(target=self._music_loop, daemon=True)
-                self.music_thread.start()
+        should_play = self.running and self.music_enabled.get() and bool(self.suspects)
+        if should_play:
+            self._start_music()
         else:
-            self.music_event.clear()
+            self._stop_music()
 
-    def _music_loop(self):
-        # Original alert motif; no copyrighted recording or melody is used.
-        notes = ((784, 150), (988, 150), (1175, 220), (988, 150),
-                 (1046, 150), (1318, 250), (1175, 180), (988, 220))
-        while self.music_event.is_set():
-            for frequency, duration in notes:
-                if not self.music_event.is_set():
-                    break
-                try:
-                    winsound.Beep(frequency, duration)
-                except RuntimeError:
-                    self.music_event.clear()
-                    break
-                if not self.music_event.wait(0.04):
-                    continue
+    def _start_music(self):
+        if self.music_playing or not self.music_path.is_file():
+            if not self.music_path.is_file() and not self.music_error_logged:
+                self.add_event("AUDIO", "FILE_NOT_FOUND",
+                               f"Place system_audio.mp3 beside KeyTrace.exe: {self.music_path}")
+                self.music_error_logged = True
+            return
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init()
+            pygame.mixer.music.load(str(self.music_path))
+            pygame.mixer.music.play(-1)
+            self.music_playing = True
+            self.add_event("AUDIO", "PLAY", "system_audio.mp3")
+        except Exception as exc:
+            self.add_event("AUDIO", "PLAY_ERROR", str(exc))
+            self.music_error_logged = True
+
+    def _stop_music(self):
+        if self.music_playing:
+            try:
+                pygame.mixer.music.stop()
+            except Exception:
+                pass
+            self.music_playing = False
 
     def export_csv(self):
         if not self.events:
@@ -272,6 +286,7 @@ class KeyTrace:
     def close(self):
         self.running = False
         self.music_event.clear()
+        self._stop_music()
         self.root.destroy()
 
 if __name__ == "__main__":
