@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 from datetime import datetime
 import json
 import threading
+import winsound
 from diagnostics import collect_diagnostics
 
 # Reads Windows virtual-key state only. Typed text is never recorded.
@@ -57,6 +58,9 @@ class KeyTrace:
         self.capture_active = False
         self.events = []
         self.last_poll = None
+        self.music_enabled = tk.BooleanVar(value=True)
+        self.music_event = threading.Event()
+        self.music_thread = None
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -73,7 +77,10 @@ class KeyTrace:
         self.stop_button = ttk.Button(controls, text="Stop", command=self.stop, state="disabled")
         self.stop_button.pack(side="left", padx=8)
         ttk.Button(controls, text="Export CSV", command=self.export_csv).pack(side="left")
-        ttk.Button(controls, text="Clear log", command=self.clear).pack(side="left", padx=8)\n        ttk.Button(controls, text="Deep scan + report", command=self.deep_scan).pack(side="left", padx=8)
+        ttk.Button(controls, text="Clear log", command=self.clear).pack(side="left", padx=8)
+        ttk.Button(controls, text="Deep scan + report", command=self.deep_scan).pack(side="left", padx=8)
+        ttk.Checkbutton(controls, text="Музыкальное оповещение", variable=self.music_enabled,
+                        command=self._music_setting_changed).pack(side="left", padx=10)
         info = ttk.LabelFrame(self.root, text="Live diagnostics", padding=9)
         info.pack(fill="x", padx=12, pady=4)
         self.down_label = ttk.Label(info, text="Keys currently down: none", wraplength=880)
@@ -126,6 +133,7 @@ class KeyTrace:
         if not self.running:
             return
         self.running = False
+        self.music_event.clear()
         self.status.config(text="Stopped", foreground="gray")
         self.start_button.config(state="normal")
         self.stop_button.config(state="disabled")
@@ -165,6 +173,7 @@ class KeyTrace:
                                    f"Windows reports DOWN for {duration:.2f}s; VK=0x{vk:02X}")
             self.previous[vk] = down
         self.down_label.config(text="Keys currently down: " + (", ".join(down_names) if down_names else "none"))
+        self._sync_music()
         if self.suspects:
             names = [KEYS[vk] for vk in sorted(self.suspects)]
             self.alert.config(text="POSSIBLE STUCK: " + ", ".join(names), foreground="red")
@@ -187,6 +196,36 @@ class KeyTrace:
             self.capture_active = False
 
         self.root.after(POLL_MS, self.poll)
+
+    def _music_setting_changed(self):
+        if not self.music_enabled.get():
+            self.music_event.clear()
+            self.add_event("SYSTEM", "MUSIC_DISABLED")
+
+    def _sync_music(self):
+        if self.running and self.music_enabled.get() and self.suspects:
+            self.music_event.set()
+            if self.music_thread is None or not self.music_thread.is_alive():
+                self.music_thread = threading.Thread(target=self._music_loop, daemon=True)
+                self.music_thread.start()
+        else:
+            self.music_event.clear()
+
+    def _music_loop(self):
+        # Original alert motif; no copyrighted recording or melody is used.
+        notes = ((784, 150), (988, 150), (1175, 220), (988, 150),
+                 (1046, 150), (1318, 250), (1175, 180), (988, 220))
+        while self.music_event.is_set():
+            for frequency, duration in notes:
+                if not self.music_event.is_set():
+                    break
+                try:
+                    winsound.Beep(frequency, duration)
+                except RuntimeError:
+                    self.music_event.clear()
+                    break
+                if not self.music_event.wait(0.04):
+                    continue
 
     def export_csv(self):
         if not self.events:
@@ -231,6 +270,7 @@ class KeyTrace:
 
     def close(self):
         self.running = False
+        self.music_event.clear()
         self.root.destroy()
 
 if __name__ == "__main__":
