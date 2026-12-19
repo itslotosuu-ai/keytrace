@@ -51,6 +51,7 @@ class KeyTrace:
         self.pressed_at = {}
         self.warned = set()
         self.suspects = set()
+        self.capture_active = False
         self.events = []
         self.last_poll = None
         self._build_ui()
@@ -166,6 +167,22 @@ class KeyTrace:
             self.alert.config(text="POSSIBLE STUCK: " + ", ".join(names), foreground="red")
         else:
             self.alert.config(text="No suspected stuck keys.", foreground="green")
+
+        # Trigger only after three keys have each exceeded the long-hold threshold.
+        if len(self.suspects) >= 3 and not self.capture_active:
+            self.capture_active = True
+            captured = ", ".join(KEYS[vk] for vk in sorted(self.suspects))
+            self.add_event("SYSTEM", "EMERGENCY_CAPTURE",
+                           f"3+ possible stuck keys detected: {captured}")
+            self.root.deiconify()
+            self.root.state("normal")
+            self.root.attributes("-fullscreen", True)
+            self.root.lift()
+            self.root.focus_force()
+            self.alert.config(text="EMERGENCY CAPTURE: " + captured, foreground="red")
+        elif len(self.suspects) < 3:
+            self.capture_active = False
+
         self.root.after(POLL_MS, self.poll)
 
     def export_csv(self):
