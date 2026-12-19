@@ -4,6 +4,9 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from datetime import datetime
+import json
+import threading
+from diagnostics import collect_diagnostics
 
 # Reads Windows virtual-key state only. Typed text is never recorded.
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -70,7 +73,7 @@ class KeyTrace:
         self.stop_button = ttk.Button(controls, text="Stop", command=self.stop, state="disabled")
         self.stop_button.pack(side="left", padx=8)
         ttk.Button(controls, text="Export CSV", command=self.export_csv).pack(side="left")
-        ttk.Button(controls, text="Clear log", command=self.clear).pack(side="left", padx=8)
+        ttk.Button(controls, text="Clear log", command=self.clear).pack(side="left", padx=8)\n        ttk.Button(controls, text="Deep scan + report", command=self.deep_scan).pack(side="left", padx=8)
         info = ttk.LabelFrame(self.root, text="Live diagnostics", padding=9)
         info.pack(fill="x", padx=12, pady=4)
         self.down_label = ttk.Label(info, text="Keys currently down: none", wraplength=880)
