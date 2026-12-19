@@ -62,6 +62,9 @@ class KeyTrace:
         self.music_event = threading.Event()
         self.music_thread = None
         self._build_ui()
+        # Owner shortcut: Ctrl+Alt+M toggles the optional alert sound.
+        self.root.bind_all("<Control-Alt-m>", self._toggle_music)
+        self.root.bind_all("<Control-Alt-M>", self._toggle_music)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _build_ui(self):
@@ -79,8 +82,6 @@ class KeyTrace:
         ttk.Button(controls, text="Export CSV", command=self.export_csv).pack(side="left")
         ttk.Button(controls, text="Clear log", command=self.clear).pack(side="left", padx=8)
         ttk.Button(controls, text="Deep scan + report", command=self.deep_scan).pack(side="left", padx=8)
-        ttk.Checkbutton(controls, text="Музыкальное оповещение", variable=self.music_enabled,
-                        command=self._music_setting_changed).pack(side="left", padx=10)
         info = ttk.LabelFrame(self.root, text="Live diagnostics", padding=9)
         info.pack(fill="x", padx=12, pady=4)
         self.down_label = ttk.Label(info, text="Keys currently down: none", wraplength=880)
@@ -197,10 +198,10 @@ class KeyTrace:
 
         self.root.after(POLL_MS, self.poll)
 
-    def _music_setting_changed(self):
+    def _toggle_music(self, _event=None):
+        self.music_enabled.set(not self.music_enabled.get())
         if not self.music_enabled.get():
             self.music_event.clear()
-            self.add_event("SYSTEM", "MUSIC_DISABLED")
 
     def _sync_music(self):
         if self.running and self.music_enabled.get() and self.suspects:
